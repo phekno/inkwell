@@ -31,7 +31,7 @@ CI uses `-backend-config` from the `AWS_ACCOUNT_ID` env var; see `.github/workfl
 
 - Lambda code is uploaded by the `api` workflow, not OpenTofu — IaC only owns the function shell (role, env, name).
 - CloudFront cert is provisioned via ACM in `domain.tf` (DNS-validated through the phekno.com Route53 zone).
-- The GH OIDC deploy role (`inkwell-gh-deploy`) uses `PowerUserAccess` plus a small IAM grant — tighten before any non-personal use. Defined in `bootstrap/main.tf`.
+- GitHub OIDC roles, defined in `bootstrap/main.tf`: `inkwell-gh-deploy` (`PowerUserAccess` plus a small IAM grant; trusted **only** for pushes to `main`; tighten before any non-personal use) and `inkwell-gh-plan` (`ReadOnlyAccess` plus the DynamoDB state lock; trusted only for `pull_request`, used by `tofu plan` on PRs).
 - The GitHub OIDC provider (`token.actions.githubusercontent.com`) is account-scoped; bootstrap consumes it via a data source rather than re-creating it.
 
 ## Tagging and cost reports

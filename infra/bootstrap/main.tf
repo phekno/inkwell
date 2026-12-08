@@ -116,7 +116,18 @@ data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }
 
+# Two roles, split by where the workflow runs:
+#   gh_deploy: pushes to main only. Deploys (PowerUser + IAM).
+#   gh_plan:   pull requests only. Read-only plus the state lock, for `tofu plan`.
+# A PR branch can change workflow files, so whatever role PRs can assume is
+# effectively handed to anyone who can open a same-repo PR. Fork PRs never get
+# OIDC tokens. Keep that role read-only.
 data "aws_iam_policy_document" "gh_assume" {
+  for_each = {
+    deploy = "repo:${var.github_repo}:ref:refs/heads/main"
+    plan   = "repo:${var.github_repo}:pull_request"
+  }
+
   statement {
     effect  = "Allow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -133,19 +144,46 @@ data "aws_iam_policy_document" "gh_assume" {
     }
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "repo:${var.github_repo}:ref:refs/heads/main",
-        "repo:${var.github_repo}:pull_request",
-      ]
+      values   = [each.value]
     }
   }
 }
 
+resource "aws_iam_role" "gh_plan" {
+  name               = "${var.project}-gh-plan"
+  assume_role_policy = data.aws_iam_policy_document.gh_assume["plan"].json
+
+  tags = { Component = "ci" }
+}
+
+resource "aws_iam_role_policy_attachment" "gh_plan_readonly" {
+  role       = aws_iam_role.gh_plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# `tofu plan` takes the DynamoDB state lock, so read-only isn't quite enough.
+resource "aws_iam_role_policy" "gh_plan_lock" {
+  name = "${var.project}-gh-plan-lock"
+  role = aws_iam_role.gh_plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]
+      Resource = aws_dynamodb_table.locks.arn
+    }]
+  })
+}
+
+output "gh_plan_role_arn" {
+  value = aws_iam_role.gh_plan.arn
+}
+
 resource "aws_iam_role" "gh_deploy" {
   name               = "${var.project}-gh-deploy"
-  assume_role_policy = data.aws_iam_policy_document.gh_assume.json
+  assume_role_policy = data.aws_iam_policy_document.gh_assume["deploy"].json
 
   tags = { Component = "ci" }
 }

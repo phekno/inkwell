@@ -25,9 +25,11 @@ jobs:
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: 1.12.1
+      # PRs get the read-only plan role; main gets the deploy role. AWS enforces
+      # the same split in the roles' trust policies (infra/bootstrap/main.tf).
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/inkwell-gh-deploy
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ github.event_name == 'pull_request' && 'inkwell-gh-plan' || 'inkwell-gh-deploy' }}
           aws-region: us-east-1
       - run: tofu fmt -check -recursive
       - name: tofu init
