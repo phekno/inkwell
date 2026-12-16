@@ -96,3 +96,12 @@ the script and re-run it (`AWS_PROFILE=phekno infra/scripts/cost-dashboard.sh`)
 instead of clicking changes into the console, which the next run would
 overwrite. Widgets are empty until the `Project`/`Component` cost allocation
 tags are active; see above.
+
+## Monitoring dashboard
+
+`dashboard.tf` defines the **inkwell** CloudWatch dashboard (Console →
+CloudWatch → Dashboards): traffic, errors and latency for CloudFront, API
+Gateway, Lambda and DynamoDB, plus Cognito sign-ins and web bucket size. It
+opens on the last 7 days. Edit it there rather than in the console; the next
+apply overwrites console changes. Spend lives on the cost dashboard above,
+because CloudWatch billing metrics can't be filtered by tag.
